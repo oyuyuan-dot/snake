@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>開胃貪吃蛇 🐍</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: "Microsoft JhengHei", -apple-system, BlinkMacSystemFont, sans-serif;
+      user-select: none;
+    }
+    body {
+      background-color: #1a1c23;
+      color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      text-align: center;
+      margin-bottom: 12px;
+    }
+    h1 {
+      font-size: 2.2rem;
+      color: #ffd32a;
+      text-shadow: 0 0 10px rgba(255, 211, 42, 0.4);
+      margin-bottom: 4px;
+    }
+    .subtitle {
+      font-size: 0.95rem;
+      color: #a5b1c2;
+    }
+    .score-board {
+      display: flex;
+      gap: 20px;
+      font-size: 1.2rem;
+      font-weight: bold;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 8px 18px;
+      border-radius: 20px;
+      margin-bottom: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+    }
+    .score-board span span {
+      color: #00d2d3;
+    }
+    #high-score span {
+      color: #ff9f43;
+    }
+    .game-container {
+      position: relative;
+      border: 4px solid #ffd32a;
+      border-radius: 12px;
+      background-color: #12141a;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+    canvas {
+      display: block;
+      background-color: #15181f;
+      border-radius: 8px;
+    }
+    .overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(18, 20, 26, 0.85);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 8px;
+      text-align: center;
+      padding: 20px;
+      transition: opacity 0.3s ease;
+    }
+    .overlay h2 {
+      font-size: 2.5rem;
+      color: #ff3838;
+      margin-bottom: 15px;
+    }
+    .overlay p {
+      font-size: 1.1rem;
+      margin-bottom: 20px;
+      color: #dcdde1;
+    }
+    .btn {
+      background: #ffd32a;
+      color: #12141a;
+      border: none;
+      padding: 12px 30px;
+      font-size: 1.2rem;
+      font-weight: bold;
+      border-radius: 25px;
+      cursor: pointer;
+      transition: transform 0.1s, background 0.2s;
+    }
+    .btn:hover {
+      background: #fff200;
+      transform: scale(1.05);
+    }
+    .btn:active {
+      transform: scale(0.95);
+    }
+    .controls-hint {
+      margin-top: 12px;
+      font-size: 0.85rem;
+      color: #8395a7;
+      text-align: center;
+    }
+    .mobile-controls {
+      display: none;
+      grid-template-columns: repeat(3, 50px);
+      grid-template-rows: repeat(2, 50px);
+      gap: 8px;
+      margin-top: 15px;
+    }
+    .control-btn {
+      background: #383e4e;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      font-size: 1.2rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    @media (max-width: 600px) {
+      .mobile-controls { display: grid; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🐍 開胃貪吃蛇 🐍</h1>
+    <p class="subtitle">操控振嘉吃掉零食變長！小心撞牆與撞到自己！</p>
+  </header>
+
+  <div class="score-board">
+    <span>分數: <span id="current-score">0</span></span>
+    <span id="high-score">最高紀錄: <span>0</span></span>
+  </div>
+
+  <div class="game-container">
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
+    <div id="startOverlay" class="overlay">
+      <h2 style="color: #ffd32a;">準備好了嗎？</h2>
+      <p>使用方向鍵 ↑ ↓ ← → 或 WASD 控制移動</p>
+      <button class="btn" onclick="startGame()">開始遊戲</button>
+    </div>
+    <div id="gameOverOverlay" class="overlay" style="display: none;">
+      <h2>遊戲結束！</h2>
+      <p id="game-over-verdict">分數：0</p>
+      <p id="eval-text" style="color: #ffd32a; font-weight: bold; font-size: 1.3rem; margin-bottom: 15px;"></p>
+      <button class="btn" onclick="startGame()">再玩一次</button>
+    </div>
+  </div>
+
+  <div class="controls-hint">
+    鍵盤 ↑ ↓ ← → / WASD 操控 | 吃到食物會變長
+  </div>
+
+  <div class="mobile-controls">
+    <div></div>
+    <button class="control-btn" onclick="changeDir('UP')">▲</button>
+    <div></div>
+    <button class="control-btn" onclick="changeDir('LEFT')">◀</button>
+    <button class="control-btn" onclick="changeDir('DOWN')">▼</button>
+    <button class="control-btn" onclick="changeDir('RIGHT')">▶</button>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const scoreEl = document.getElementById("current-score");
+    const highScoreEl = document.querySelector("#high-score span");
+    const startOverlay = document.getElementById("startOverlay");
+    const gameOverOverlay = document.getElementById("gameOverOverlay");
+    const gameOverVerdict = document.getElementById("game-over-verdict");
+    const evalText = document.getElementById("eval-text");
+
+    // 載入振嘉頭像
+    const headImg = new Image();
+    headImg.src = "0xpngxe30242.png"; // 這裡直接使用生成出的頭像圖片
+
+    const grid = 20;
+    const tileCount = canvas.width / grid;
+
+    let snake = [];
+    let food = { x: 0, y: 0 };
+    let dx = grid;
+    let dy = 0;
+    let score = 0;
+    let highScore = localStorage.getItem("snake_high_score") || 0;
+    highScoreEl.innerText = highScore;
+
+    let gameInterval;
+    let isPlaying = false;
+    let nextDirection = { x: grid, y: 0 };
+
+    function initGame() {
+      snake = [
+        { x: 10 * grid, y: 10 * grid },
+        { x: 9 * grid, y: 10 * grid },
+        { x: 8 * grid, y: 10 * grid }
+      ];
+      dx = grid;
+      dy = 0;
+      nextDirection = { x: grid, y: 0 };
+      score = 0;
+      scoreEl.innerText = score;
+      placeFood();
+    }
+
+    function placeFood() {
+      while (true) {
+        food.x = Math.floor(Math.random() * tileCount) * grid;
+        food.y = Math.floor(Math.random() * tileCount) * grid;
+        // 確保食物不生成在蛇身上
+        let onSnake = false;
+        for (let part of snake) {
+          if (part.x === food.x && part.y === food.y) {
+            onSnake = true;
+            break;
+          }
+        }
+        if (!onSnake) break;
+      }
+    }
+
+    function startGame() {
+      startOverlay.style.display = "none";
+      gameOverOverlay.style.display = "none";
+      initGame();
+      isPlaying = true;
+      if (gameInterval) clearInterval(gameInterval);
+      gameInterval = setInterval(gameLoop, 120);
+    }
+
+    function gameLoop() {
+      dx = nextDirection.x;
+      dy = nextDirection.y;
+
+      // 移動蛇頭
+      const head = { x: snake[0].x + dx, y: snake[0].y + dy };
+
+      // 檢查撞牆
+      if (head.x < 0 || head.x >= canvas.width || head.y < 0 || head.y >= canvas.height) {
+        endGame();
+        return;
+      }
+
+      // 檢查撞到自己
+      for (let part of snake) {
+        if (head.x === part.x && head.y === part.y) {
+          endGame();
+          return;
+        }
+      }
+
+      snake.unshift(head);
+
+      // 檢查吃到食物
+      if (head.x === food.x && head.y === food.y) {
+        score += 10;
+        scoreEl.innerText = score;
+        if (score > highScore) {
+          highScore = score;
+          highScoreEl.innerText = highScore;
+          localStorage.setItem("snake_high_score", highScore);
+        }
+        placeFood();
+      } else {
+        snake.pop();
+      }
+
+      draw();
+    }
+
+    function draw() {
+      // 背景
+      ctx.fillStyle = "#15181f";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // 網格底紋 (微弱)
+      ctx.strokeStyle = "#1d222b";
+      ctx.lineWidth = 1;
+      for (let i = 0; i <= tileCount; i++) {
+        ctx.beginPath();
+        ctx.moveTo(i * grid, 0);
+        ctx.lineTo(i * grid, canvas.height);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, i * grid);
+        ctx.lineTo(canvas.width, i * grid);
+        ctx.stroke();
+      }
+
+      // 繪製食物 (小點心/蘋果)
+      ctx.fillStyle = "#ff5252";
+      ctx.beginPath();
+      ctx.arc(food.x + grid / 2, food.y + grid / 2, grid / 2 - 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffd32a";
+      ctx.beginPath();
+      ctx.arc(food.x + grid / 2 - 2, food.y + grid / 2 - 2, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 繪製蛇身與蛇頭
+      for (let i = snake.length - 1; i >= 0; i--) {
+        const part = snake[i];
+        if (i === 0) {
+          // 蛇頭：振嘉頭像
+          if (headImg.complete && headImg.naturalWidth !== 0) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(part.x + grid / 2, part.y + grid / 2, grid / 2 + 1, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(headImg, part.x, part.y, grid, grid);
+            ctx.restore();
+          } else {
+            // 備用蛇頭（未載入完成時）
+            ctx.fillStyle = "#ffd32a";
+            ctx.beginPath();
+            ctx.arc(part.x + grid / 2, part.y + grid / 2, grid / 2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#000";
+            ctx.fillRect(part.x + 4, part.y + 6, 3, 3);
+            ctx.fillRect(part.x + 12, part.y + 6, 3, 3);
+          }
+        } else {
+          // 蛇身節段
+          const ratio = (snake.length - i) / snake.length;
+          // 漸層色
+          ctx.fillStyle = `rgb(${Math.floor(100 + ratio * 155)}, ${Math.floor(180 - ratio * 40)}, ${Math.floor(255 - ratio * 100)})`;
+          ctx.beginPath();
+          ctx.arc(part.x + grid / 2, part.y + grid / 2, (grid / 2) - (i * 0.2 > 4 ? 4 : i * 0.2), 0, Math.PI * 2);
+          ctx.fill();
+          
+          // 加上精緻的蛇身紋路
+          ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+          ctx.beginPath();
+          ctx.arc(part.x + grid / 2 - 2, part.y + grid / 2 - 2, 2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    function getVerdict(s) {
+      if (s < 50) return "你是給";
+      if (s <= 150) return "你是開胃！";
+      return "開了吧？";
+    }
+
+    function endGame() {
+      isPlaying = false;
+      clearInterval(gameInterval);
+      gameOverVerdict.innerText = `最終分數：${score}`;
+      evalText.innerText = getVerdict(score);
+      gameOverOverlay.style.display = "flex";
+    }
+
+    // 方向控制
+    function changeDir(dir) {
+      if (!isPlaying) return;
+      if (dir === "UP" && dy === 0) { nextDirection = { x: 0, y: -grid }; }
+      if (dir === "DOWN" && dy === 0) { nextDirection = { x: 0, y: grid }; }
+      if (dir === "LEFT" && dx === 0) { nextDirection = { x: -grid, y: 0 }; }
+      if (dir === "RIGHT" && dx === 0) { nextDirection = { x: grid, y: 0 }; }
+    }
+
+    document.addEventListener("keydown", (e) => {
+      const key = e.key;
+      if ((key === "ArrowUp" || key === "w" || key === "W") && dy === 0) {
+        nextDirection = { x: 0, y: -grid };
+      } else if ((key === "ArrowDown" || key === "s" || key === "S") && dy === 0) {
+        nextDirection = { x: 0, y: grid };
+      } else if ((key === "ArrowLeft" || key === "a" || key === "A") && dx === 0) {
+        nextDirection = { x: -grid, y: 0 };
+      } else if ((key === "ArrowRight" || key === "d" || key === "D") && dx === 0) {
+        nextDirection = { x: grid, y: 0 };
+      }
+    });
+  </script>
+</body>
+</html>
